@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HYPE UP — Sign In</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body class="auth-body">
+  <div class="auth-box">
+    <div style="text-align:center; margin-bottom:24px">
+      <div class="brand" style="border:none; padding:0; justify-content:center; margin-bottom:8px">
+        <img src="/img/logo.png" alt="HYPE UP" style="height: 96px; width:auto; object-fit:contain" />
+      </div>
+      <div class="muted">Concert Ticket Booking Platform</div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="margin-top:0; margin-bottom:16px">
+        <button id="btnLoginTab" style="flex:1" onclick="toggleMode('login')">Sign In</button>
+        <button id="btnRegTab" class="sec" style="flex:1" onclick="toggleMode('register')">Register</button>
+      </div>
+
+      <div id="regFields" style="display:none">
+        <div class="row"><input id="fullName" placeholder="Full Name" style="width:100%" /></div>
+        <div class="row">
+          <select id="role" style="width:100%">
+            <option value="customer">Customer</option>
+            <option value="organizer">Organizer</option>
+            <option value="staff">Staff</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row"><input id="email" placeholder="Email address" value="organizer@hypeup.com" style="width:100%" /></div>
+      <div class="row"><input id="password" type="password" placeholder="Password" value="demo123" style="width:100%" /></div>
+      <div class="row" style="margin-top:14px">
+        <button id="submitBtn" class="accent" style="width:100%" onclick="submitAuth()">Continue</button>
+      </div>
+
+      <div style="border-top:1px solid var(--border); margin:18px 0 12px; padding-top:14px">
+        <div class="muted" style="margin-bottom:8px; font-size:0.78rem">Demo Accounts (password: demo123)</div>
+        <div class="row" style="margin-top:0">
+          <button class="sec sm" style="flex:1" onclick="quickDemo('customer@hypeup.com')">Customer</button>
+          <button class="sec sm" style="flex:1" onclick="quickDemo('organizer@hypeup.com')">Organizer</button>
+          <button class="sec sm" style="flex:1" onclick="quickDemo('staff@hypeup.com')">Staff</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/app.js"></script>
+  <script>
+    const existing = getUser();
+    if (existing) location.href = existing.role === 'customer' ? '/customer-dashboard.html' : '/dashboard.html';
+    let mode = 'login';
+
+    function toggleMode(m) {
+      mode = m;
+      regFields.style.display = m === 'register' ? 'block' : 'none';
+      submitBtn.textContent = m === 'register' ? 'Create Account' : 'Continue';
+      btnLoginTab.className = m === 'login' ? '' : 'sec';
+      btnRegTab.className = m === 'register' ? '' : 'sec';
+    }
+
+    async function submitAuth() {
+      try {
+        const body = mode === 'login'
+          ? { email: email.value, password: password.value }
+          : { full_name: fullName.value, email: email.value, password: password.value, role: role.value };
+        const user = await api(mode === 'login' ? '/api/login' : '/api/register', { method: 'POST', body: JSON.stringify(body) });
+        localStorage.setItem('hypeup_user', JSON.stringify(user));
+        location.href = user.role === 'customer' ? '/customer-dashboard.html' : '/dashboard.html';
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    function quickDemo(em) { email.value = em; password.value = 'demo123'; toggleMode('login'); submitAuth(); }
+  </script>
+</body>
+</html>

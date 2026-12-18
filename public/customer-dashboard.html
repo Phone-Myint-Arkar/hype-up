@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HYPE UP — Customer Dashboard</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <main>
+    <div id="topbar" class="topbar"></div>
+
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-head"><span>Upcoming Events</span><span class="badge accent">Live</span></div>
+        <div class="val" id="kpiEvents">0</div>
+        <div class="sub">Published concerts</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-head"><span>My Valid Tickets</span></div>
+        <div class="val" id="kpiValid">0</div>
+        <div class="sub">Ready for entry</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-head"><span>Total Tickets</span></div>
+        <div class="val" id="kpiTotal">0</div>
+        <div class="sub">All purchased passes</div>
+      </div>
+    </div>
+
+    <div class="grid-2-1">
+      <div class="card" style="margin-bottom:0">
+        <h3><span>Upcoming Events</span><a href="/concerts.html" class="muted" style="font-size:0.8rem; text-decoration:none">View all</a></h3>
+        <div id="upcomingEvents"></div>
+      </div>
+
+      <div class="card" style="margin-bottom:0">
+        <h3><span>My Upcoming Tickets</span><a href="/tickets.html" class="muted" style="font-size:0.8rem; text-decoration:none">View all</a></h3>
+        <div id="upcomingTickets"></div>
+      </div>
+    </div>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script>
+    initLayout('customer-dashboard.html', 'My Dashboard', 'Your upcoming concerts and digital passes', ['customer']);
+
+    async function loadCustomerDashboard() {
+      const user = getUser();
+      const [concerts, tickets] = await Promise.all([
+        api('/api/concerts'),
+        api('/api/my-tickets/' + user.user_id)
+      ]);
+
+      const validTickets = tickets.filter(t => t.ticket_status === 'valid');
+      kpiEvents.textContent = concerts.length;
+      kpiValid.textContent = validTickets.length;
+      kpiTotal.textContent = tickets.length;
+
+      upcomingEvents.innerHTML = concerts.slice(0, 4).map(c => `
+        <div class="row" style="justify-content:space-between; border-bottom:1px solid var(--border); padding:10px 0; margin-top:0">
+          <div>
+            <div style="font-weight:600">${c.event_name}</div>
+            <div class="muted" style="font-size:0.78rem">${c.venue_name} · ${c.event_date.slice(0,10)} ${c.event_time.slice(0,5)}</div>
+          </div>
+          <a href="/concerts.html"><button class="sm">Book</button></a>
+        </div>
+      `).join('') || '<div class="muted">No upcoming concerts.</div>';
+
+      upcomingTickets.innerHTML = validTickets.slice(0, 4).map(t => `
+        <div class="row" style="justify-content:space-between; border-bottom:1px solid var(--border); padding:10px 0; margin-top:0">
+          <div>
+            <div style="font-weight:600; font-size:0.88rem">${t.event_name}</div>
+            <div class="muted" style="font-size:0.76rem">${t.category_name} · <code style="color:#c4b5fd">${t.ticket_code}</code></div>
+          </div>
+          <span class="badge ok">Valid</span>
+        </div>
+      `).join('') || '<div class="muted">No valid tickets yet.</div>';
+    }
+
+    loadCustomerDashboard();
+  </script>
+</body>
+</html>

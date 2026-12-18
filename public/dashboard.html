@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HYPE UP — Dashboard</title>
+  <link rel="stylesheet" href="/css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <main>
+    <div id="topbar" class="topbar"></div>
+
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-head"><span>Total Revenue</span><span class="badge accent">USD</span></div>
+        <div class="val" id="kpiRev">$0.00</div>
+        <div class="sub">Confirmed payments</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-head"><span>Total Bookings</span></div>
+        <div class="val" id="kpiBook">0</div>
+        <div class="sub">All ticket reservations</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-head"><span>Live Concerts</span></div>
+        <div class="val" id="kpiPub">0</div>
+        <div class="sub">Published & active</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-head"><span>Entry Check-In</span><span id="kpiPct" class="muted">0%</span></div>
+        <div class="val" id="kpiCheck">0 / 0</div>
+        <div class="progress-track"><div class="progress-fill" id="kpiBar" style="width:0%"></div></div>
+      </div>
+    </div>
+
+    <div class="grid-2-1">
+      <div class="card" style="margin-bottom:0">
+        <h3>Revenue by Concert</h3>
+        <div style="height:230px"><canvas id="revChart"></canvas></div>
+      </div>
+      <div class="card" style="margin-bottom:0">
+        <h3>Ticket Inventory</h3>
+        <div style="height:230px; display:flex; align-items:center; justify-content:center"><canvas id="invChart"></canvas></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Recent Bookings</h3>
+      <table>
+        <thead><tr><th>ID</th><th>Customer</th><th>Concert</th><th>Category</th><th>Qty</th><th>Total</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody id="salesBody"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script>
+    initLayout('dashboard.html', 'Overview', 'Real-time ticketing & revenue analytics', ['organizer', 'staff']);
+    let revChart, invChart;
+
+    async function loadDashboard() {
+      const [stats, sales] = await Promise.all([api('/api/dashboard/stats'), api('/api/organizer/sales')]);
+      kpiRev.textContent = '$' + Number(stats.total_revenue).toFixed(2);
+      kpiBook.textContent = stats.total_bookings;
+      kpiPub.textContent = stats.published_concerts;
+      kpiCheck.textContent = `${stats.tickets_checked_in} / ${stats.total_tickets}`;
+
+      const pct = stats.total_tickets ? Math.round((stats.tickets_checked_in / stats.total_tickets) * 100) : 0;
+      kpiPct.textContent = pct + '%';
+      kpiBar.style.width = pct + '%';
+
+      renderCharts(stats.revenue_by_concert || [], stats.inventory_summary || { sold: 0, available: 0 });
+
+      salesBody.innerHTML = sales.map(s => `
+        <tr>
+          <td class="mono">#${s.booking_id}</td>
+          <td>${s.customer}</td>
+          <td>${s.event_name}</td>
+          <td>${s.category_name}</td>
+          <td>${s.quantity}</td>
+          <td>$${s.total_amount}</td>
+          <td><span class="badge ${s.booking_status === 'confirmed' ? 'ok' : ''}">${s.booking_status}</span></td>
+          <td><button class="danger sm" onclick="confirmDeleteBooking(${s.booking_id})">Delete</button></td>
+        </tr>
+      `).join('') || '<tr><td colspan="8" class="muted">No bookings yet.</td></tr>';
+      animateGroup('#salesBody tr', { y: 6, scale: 1, stagger: 0.03 });
+    }
+
+    function renderCharts(byConcert, inv) {
+      if (revChart) revChart.destroy();
+      if (invChart) invChart.destroy();
+
+      revChart = new Chart(document.getElementById('revChart'), {
+        type: 'bar',
+        data: {
+          labels: byConcert.map(c => c.event_name.length > 18 ? c.event_name.slice(0, 18) + '...' : c.event_name),
+          datasets: [{
+            label: 'Revenue ($)',
+            data: byConcert.map(c => Number(c.revenue)),
+            backgroundColor: 'rgba(139, 92, 246, 0.75)',
+            borderColor: '#8b5cf6',
+            borderWidth: 1,
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: '#71717a' } },
+            y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#71717a' } }
+          }
+        }
+      });
+
+      invChart = new Chart(document.getElementById('invChart'), {
+        type: 'doughnut',
+        data: {
+          labels: ['Sold', 'Available'],
+          datasets: [{
+            data: [Number(inv.sold), Number(inv.available)],
+            backgroundColor: ['#8b5cf6', 'rgba(255,255,255,0.08)'],
+            borderWidth: 0
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, cutout: '72%',
+          plugins: { legend: { position: 'bottom', labels: { color: '#a1a1aa', boxWidth: 10 } } }
+        }
+      });
+    }
+
+    function confirmDeleteBooking(id) {
+      showModal({
+        title: `Delete Booking #${id}`,
+        html: 'This will permanently remove the booking record from the database.',
+        confirmText: 'Delete',
+        danger: true,
+        onConfirm: async () => {
+          await api('/api/bookings/' + id, { method: 'DELETE' });
+          toast(`Booking #${id} deleted`);
+          loadDashboard();
+        }
+      });
+    }
+
+    loadDashboard();
+  </script>
+</body>
+</html>

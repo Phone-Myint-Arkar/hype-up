@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HYPE UP — Concerts</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <main>
+    <div id="topbar" class="topbar"></div>
+    <div id="concertsList" class="grid"></div>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script>
+    initLayout('concerts.html', 'Concerts', 'Browse upcoming published shows and reserve tickets', ['customer']);
+
+    async function loadConcerts() {
+      const concerts = await api('/api/concerts');
+      concertsList.innerHTML = concerts.map(c => `
+        <div class="card">
+          <div class="row" style="justify-content:space-between; margin-top:0">
+            <span class="badge ok">${c.status}</span>
+            <span class="muted mono" style="font-size:0.78rem">${c.event_date.slice(0,10)} · ${c.event_time.slice(0,5)}</span>
+          </div>
+          <h3 style="margin:12px 0 4px; font-size:1.15rem">${c.event_name}</h3>
+          <div class="muted">${c.artists || 'TBA'} · ${c.venue_name}</div>
+          <p class="muted" style="color:#a1a1aa; margin:10px 0 14px">${c.description || ''}</p>
+          ${c.ticket_types.map(t => `
+            <div class="row" style="justify-content:space-between; border-top:1px solid var(--border); padding-top:10px">
+              <div>
+                <div style="font-weight:600; font-size:0.9rem">${t.category_name} — $${t.price}</div>
+                <div class="muted" style="font-size:0.76rem">${t.available_quantity} remaining</div>
+              </div>
+              <div class="row" style="margin:0">
+                <input type="number" id="qty-${t.ticket_type_id}" value="1" min="1" max="${t.available_quantity}" style="width:62px" />
+                <button class="sm" onclick="bookAndPay(${t.ticket_type_id}, '${c.event_name.replace(/'/g, "\\'")}', '${t.category_name.replace(/'/g, "\\'")}', ${t.price})">Book</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `).join('') || '<div class="muted">No upcoming published concerts.</div>';
+      animateGroup('#concertsList .card');
+    }
+
+    async function bookAndPay(ticket_type_id, eventName, catName, price) {
+      const user = getUser();
+      const quantity = Number(document.getElementById('qty-' + ticket_type_id).value);
+      try {
+        const booking = await api('/api/bookings', {
+          method: 'POST',
+          body: JSON.stringify({ user_id: user.user_id, ticket_type_id, quantity })
+        });
+        showModal({
+          title: 'Complete Payment',
+          html: `<div>${eventName} · ${catName} (x${quantity})</div><div style="margin-top:8px; color:#fff; font-size:1.25rem; font-weight:700">Total: $${booking.total_amount}</div>`,
+          confirmText: 'Pay & Generate Tickets',
+          onConfirm: async () => {
+            try {
+              const pay = await api('/api/payments', {
+                method: 'POST',
+                body: JSON.stringify({ booking_id: booking.booking_id, payment_method: 'card' })
+              });
+              toast(`Generated ${pay.tickets.length} digital ticket(s)`);
+              loadConcerts();
+            } catch (e) { toast(e.message, 'err'); }
+          }
+        });
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    loadConcerts();
+  </script>
+</body>
+</html>

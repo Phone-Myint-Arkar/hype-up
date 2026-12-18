@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HYPE UP — Manage Concerts</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <main>
+    <div id="topbar" class="topbar"></div>
+
+    <div class="grid">
+      <div class="card">
+        <h3>Create / Update Concert</h3>
+        <input type="hidden" id="editEventId" />
+        <div class="row"><input id="evName" placeholder="Concert Name" style="width:100%" /></div>
+        <div class="row"><textarea id="evDesc" placeholder="Description" style="width:100%"></textarea></div>
+        <div class="row">
+          <input id="evDate" type="date" value="2027-08-15" style="flex:1" />
+          <input id="evTime" type="time" value="19:30" style="flex:1" />
+        </div>
+        <div class="row">
+          <select id="evVenue" style="flex:1"></select>
+          <select id="evStatus" style="width:120px"><option value="draft">Draft</option><option value="published">Published</option></select>
+        </div>
+        <div class="row"><select id="evArtists" multiple size="3" style="width:100%"></select></div>
+        <div class="row">
+          <button class="accent" onclick="saveConcert()">Save Concert</button>
+          <button class="sec" onclick="resetConcertForm()">Clear</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Add Ticket Category</h3>
+        <div class="row"><select id="ttEvent" style="width:100%"></select></div>
+        <div class="row">
+          <input id="ttName" placeholder="Category (e.g. VIP)" style="flex:1" />
+          <input id="ttPrice" type="number" placeholder="Price ($)" min="1" style="width:95px" />
+          <input id="ttQty" type="number" placeholder="Qty" min="1" style="width:80px" />
+        </div>
+        <div class="row"><button onclick="addTicketType()">Add Category</button></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>All Concerts</h3>
+      <table>
+        <thead><tr><th>ID</th><th>Concert</th><th>Venue</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody id="concertsCrudBody"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script>
+    initLayout('manage-concerts.html', 'Manage Concerts', 'Create, edit, publish, and configure ticket categories', ['organizer']);
+    let cachedEvents = [];
+
+    async function loadCrudData() {
+      const [meta, events] = await Promise.all([api('/api/meta'), api('/api/concerts?all=1')]);
+      cachedEvents = events;
+      evVenue.innerHTML = meta.venues.map(v => `<option value="${v.venue_id}">${v.venue_name}</option>`).join('');
+      evArtists.innerHTML = meta.artists.map(a => `<option value="${a.artist_id}">${a.artist_name} (${a.genre})</option>`).join('');
+      ttEvent.innerHTML = events.map(e => `<option value="${e.event_id}">${e.event_name}</option>`).join('');
+      concertsCrudBody.innerHTML = events.map(e => `
+        <tr>
+          <td class="mono">#${e.event_id}</td>
+          <td>${e.event_name}</td>
+          <td>${e.venue_name}</td>
+          <td class="mono">${e.event_date.slice(0,10)}</td>
+          <td><span class="badge ${e.status === 'published' ? 'ok' : ''}">${e.status}</span></td>
+          <td class="row" style="margin:0">
+            <button class="sec sm" onclick="editConcert(${e.event_id})">Edit</button>
+            <button class="danger sm" onclick="deleteConcert(${e.event_id})">Delete</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function editConcert(id) {
+      const e = cachedEvents.find(x => x.event_id === id);
+      if (!e) return;
+      editEventId.value = e.event_id; evName.value = e.event_name; evDesc.value = e.description || '';
+      evDate.value = e.event_date.slice(0,10); evTime.value = e.event_time.slice(0,5);
+      evVenue.value = e.venue_id; evStatus.value = e.status;
+      toast(`Editing "${e.event_name}"`);
+    }
+
+    function resetConcertForm() { editEventId.value = ''; evName.value = ''; evDesc.value = ''; }
+
+    async function saveConcert() {
+      const id = editEventId.value;
+      try {
+        if (id) {
+          await api('/api/concerts/' + id, {
+            method: 'PUT',
+            body: JSON.stringify({ event_name: evName.value, description: evDesc.value, event_date: evDate.value, event_time: evTime.value, venue_id: Number(evVenue.value), status: evStatus.value })
+          });
+          toast('Concert updated');
+        } else {
+          const artist_ids = Array.from(evArtists.selectedOptions).map(o => Number(o.value));
+          await api('/api/concerts', {
+            method: 'POST',
+            body: JSON.stringify({ organizer_id: getUser().user_id, venue_id: Number(evVenue.value), event_name: evName.value, description: evDesc.value, event_date: evDate.value, event_time: evTime.value, artist_ids })
+          });
+          toast('Concert created');
+        }
+        resetConcertForm(); loadCrudData();
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    function deleteConcert(id) {
+      showModal({
+        title: `Delete Concert #${id}`,
+        html: 'This will permanently delete the concert if it has no bookings.',
+        confirmText: 'Delete',
+        danger: true,
+        onConfirm: async () => {
+          try { await api('/api/concerts/' + id, { method: 'DELETE' }); toast('Concert deleted'); loadCrudData(); }
+          catch (e) { toast(e.message, 'err'); }
+        }
+      });
+    }
+
+    async function addTicketType() {
+      try {
+        await api('/api/ticket-types', { method: 'POST', body: JSON.stringify({ event_id: Number(ttEvent.value), category_name: ttName.value, price: Number(ttPrice.value), total_quantity: Number(ttQty.value) }) });
+        ttName.value = ''; ttPrice.value = ''; ttQty.value = '';
+        toast('Ticket category added');
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    loadCrudData();
+  </script>
+</body>
+</html>

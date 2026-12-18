@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HYPE UP — Staff Check-In</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <main>
+    <div id="topbar" class="topbar"></div>
+
+    <div class="card" style="max-width:520px">
+      <h3>Entry Validation</h3>
+      <p class="muted">Enter or paste a ticket code (e.g. <code class="mono">HYP-XXXXXXXX</code>). Each ticket can only be checked in once.</p>
+      <div class="row">
+        <input id="checkinCode" class="mono" placeholder="HYP-XXXXXXXX" style="flex:1" />
+        <button class="accent" onclick="checkIn()">Validate</button>
+      </div>
+      <div id="checkinResult" style="margin-top:14px"></div>
+    </div>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script>
+    initLayout('checkin.html', 'Staff Check-In', 'Single-use QR & ticket code verification', ['staff']);
+
+    async function checkIn() {
+      try {
+        const res = await api('/api/tickets/checkin', { method: 'POST', body: JSON.stringify({ ticket_code: checkinCode.value }) });
+        checkinResult.innerHTML = `<div class="badge ok">${res.message}</div><div class="muted" style="margin-top:8px">${res.ticket.event_name} · ${res.ticket.full_name} (${res.ticket.category_name})</div>`;
+        toast('Entry allowed');
+      } catch (e) {
+        checkinResult.innerHTML = `<div class="badge err">${e.message}</div>`;
+        toast(e.message, 'err');
+      }
+    }
+  </script>
+</body>
+</html>

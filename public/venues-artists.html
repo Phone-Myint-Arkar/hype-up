@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HYPE UP — Venues & Artists</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <main>
+    <div id="topbar" class="topbar"></div>
+
+    <div class="grid">
+      <div class="card">
+        <h3>Venues</h3>
+        <div class="row">
+          <input id="vName" placeholder="Venue Name" style="flex:1" />
+          <input id="vCap" type="number" placeholder="Capacity" style="width:100px" />
+        </div>
+        <div class="row">
+          <input id="vAddr" placeholder="Address" style="flex:1" />
+          <button onclick="createVenue()">Add Venue</button>
+        </div>
+        <table style="margin-top:14px">
+          <thead><tr><th>Name</th><th>Capacity</th><th>Action</th></tr></thead>
+          <tbody id="venuesBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h3>Artists</h3>
+        <div class="row">
+          <input id="aName" placeholder="Artist Name" style="flex:1" />
+          <input id="aGenre" placeholder="Genre" style="width:120px" />
+          <button onclick="createArtist()">Add Artist</button>
+        </div>
+        <table style="margin-top:14px">
+          <thead><tr><th>Name</th><th>Genre</th><th>Action</th></tr></thead>
+          <tbody id="artistsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script>
+    initLayout('venues-artists.html', 'Venues & Artists', 'Manage performance locations and artist roster', ['organizer']);
+
+    async function loadMeta() {
+      const meta = await api('/api/meta');
+      venuesBody.innerHTML = meta.venues.map(v => `<tr><td>${v.venue_name}</td><td class="mono">${v.capacity}</td><td><button class="danger sm" onclick="deleteVenue(${v.venue_id})">Delete</button></td></tr>`).join('');
+      artistsBody.innerHTML = meta.artists.map(a => `<tr><td>${a.artist_name}</td><td>${a.genre}</td><td><button class="danger sm" onclick="deleteArtist(${a.artist_id})">Delete</button></td></tr>`).join('');
+    }
+
+    async function createVenue() {
+      try {
+        await api('/api/venues', { method: 'POST', body: JSON.stringify({ venue_name: vName.value, address: vAddr.value, capacity: Number(vCap.value) }) });
+        vName.value = ''; vAddr.value = ''; vCap.value = '';
+        toast('Venue added'); loadMeta();
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function deleteVenue(id) {
+      try { await api('/api/venues/' + id, { method: 'DELETE' }); toast('Venue deleted'); loadMeta(); }
+      catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function createArtist() {
+      try {
+        await api('/api/artists', { method: 'POST', body: JSON.stringify({ artist_name: aName.value, genre: aGenre.value }) });
+        aName.value = ''; aGenre.value = '';
+        toast('Artist added'); loadMeta();
+      } catch (e) { toast(e.message, 'err'); }
+    }
+
+    async function deleteArtist(id) {
+      try { await api('/api/artists/' + id, { method: 'DELETE' }); toast('Artist deleted'); loadMeta(); }
+      catch (e) { toast(e.message, 'err'); }
+    }
+
+    loadMeta();
+  </script>
+</body>
+</html>
