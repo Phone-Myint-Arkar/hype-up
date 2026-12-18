@@ -79,7 +79,7 @@ app.get('/api/concerts', async (req, res) => {
       LEFT JOIN event_artists ea ON e.event_id = ea.event_id
       LEFT JOIN artists a ON ea.artist_id = a.artist_id
       ${where}
-      GROUP BY e.event_id
+      GROUP BY e.event_id, e.organizer_id, e.venue_id, e.event_name, e.description, e.event_date, e.event_time, e.poster_url, e.status, v.venue_name, v.address, v.capacity
       ORDER BY e.event_date ASC
     `);
     const [tickets] = await pool.query('SELECT * FROM ticket_types');
